@@ -36,7 +36,7 @@ ol li .bad{color:var(--red)}
 </style>
 <header>
 <h1>PPT 参考文献简写</h1>
-<p>粘贴 BibTeX 或整条参考文献（每行一条），右侧生成适合放在幻灯片角落的简短引用。</p>
+<p>粘贴 BibTeX 或整条参考文献（每行一条），右侧生成适合放在幻灯片上的引用：第一作者 et al.、文章名、会议/期刊、年份。</p>
 </header>
 <main>
 <section>
@@ -52,13 +52,15 @@ ol li .bad{color:var(--red)}
 <label for="style">格式</label>
 <div class="bar">
 <select id="style">
+<option value="full" selected>Inaguma et al., “Title,” TASLP, 2023.</option>
 <option value="plus">Inaguma+, TASLP'23</option>
 <option value="etal">Inaguma et al., TASLP 2023</option>
 <option value="bracket">[Inaguma+, TASLP'23]</option>
 <option value="title">Inaguma+, “Alignment knowledge…”, TASLP'23</option>
 </select>
 <label for="two"><input type="checkbox" id="two" checked> 两位作者写 A &amp; B</label>
-<label for="tw">标题词数 <input type="number" id="tw" min="2" max="12" value="4"></label>
+<label for="tw">标题词数（0 = 完整） <input type="number" id="tw" min="0" max="30" value="0"></label>
+<select id="vm" aria-label="会议名"><option value="abbr">会议/期刊缩写</option><option value="long">会议/期刊全称</option></select>
 </div>
 <ol id="out"></ol>
 <div class="bar">
@@ -87,7 +89,7 @@ function bib(txt){const out=[];const re=/@\w+\s*\{[^,]*,([\s\S]*?)\n\s*\}/g;let 
   while(g=fr.exec(m[1]))f[g[1].toLowerCase()]=g[3]??g[4]??g[5];
   const au=clean(f.author||'').split(/\s+and\s+/i).filter(Boolean).map(surname);
   const ven=f.journal||f.booktitle||(/arxiv/i.test(f.eprinttype||f.archiveprefix||f.publisher||'')?'arXiv':'')||f.publisher||'';
-  out.push({au,year:f.year||'',venue:venue(clean(ven)),title:clean(f.title||''),raw:m[0]})}
+  out.push({au,year:f.year||'',venue:venue(clean(ven)),vlong:clean(ven).replace(/^(proceedings of( the)?|proc\.)\s*/i,''),title:clean(f.title||''),raw:m[0]})}
  return out}
 function plain(line){const y=(line.match(/\b(19|20)\d{2}\b/g)||[]).pop()||'';
  const q=line.match(/[“"']([^”"']{8,})[”"']/);
@@ -100,16 +102,21 @@ function plain(line){const y=(line.match(/\b(19|20)\d{2}\b/g)||[]).pop()||'';
  let rest=line.slice(head.length).replace(/^[\s.,]+/,'').replace(/^\((19|20)\d{2}\)\.?\s*/,'');
  const title=q?q[1]:rest.split(/\.\s/)[0];
  return{au,year:y,venue:venue(line),title,raw:line}}
-function fmt(r){const st=$('style').value,two=$('two').checked,tw=+$('tw').value||4;
+function fmt(r){const st=$('style').value,two=$('two').checked,tw=+$('tw').value||0;
+ const ven=$('vm').value==='long'&&r.vlong?r.vlong:r.venue;
+ const ttl=!r.title?'':(tw&&r.title.split(' ').length>tw?r.title.split(' ').slice(0,tw).join(' ')+'…':r.title);
+ if(st==='full'){const a=r.au;const who=!a.length?'?':a.length===1?a[0]:(a.length===2&&two?a[0]+' and '+a[1]:a[0]+' et al.');
+  return [who+',', ttl?`“${ttl},”`:'', [ven,r.year].filter(Boolean).join(', ')].filter(Boolean).join(' ').replace(/,” $/,'”')+'.'}
  const a=r.au;let who=a.length?(a.length===1?a[0]:a.length===2&&two?a[0]+' & '+a[1]:(st==='etal'?a[0]+' et al.':a[0]+'+')):'?';
  const yy=r.year?(st==='etal'?r.year:"'"+r.year.slice(2)):'';
  const vy=[r.venue,yy].filter(Boolean).join(st==='etal'?' ':'');
- let s=st==='title'&&r.title?`${who}, “${r.title.split(' ').slice(0,tw).join(' ')}${r.title.split(' ').length>tw?'…':''}”, ${vy}`:`${who}, ${vy}`;
+ const vy2=[ven,yy].filter(Boolean).join(st==='etal'?' ':'');
+ let s=st==='title'&&ttl?`${who}, “${ttl}”, ${vy2}`:`${who}, ${vy2}`;
  return st==='bracket'?`[${s}]`:s}
 function run(){const t=$('in').value;let rs=/@\w+\s*\{/.test(t)?bib(t):t.split('\n').map(s=>s.trim()).filter(Boolean).map(plain);
  window._r=rs.map(fmt);
  $('out').innerHTML=rs.map((r,i)=>`<li>${r.au.length&&r.year?esc(window._r[i]):'<span class="bad">'+esc(window._r[i])+'（没认出作者或年份，请检查）</span>'}</li>`).join('');
- try{localStorage.setItem('refshort',JSON.stringify({t,st:$('style').value,two:$('two').checked,tw:$('tw').value}))}catch(e){}}
+ try{localStorage.setItem('refshort2',JSON.stringify({t,st:$('style').value,two:$('two').checked,tw:$('tw').value}))}catch(e){}}
 const SAMPLE=`@article{inaguma2023alignment,
   title={Alignment Knowledge Distillation for Online Streaming Attention-based Speech Recognition},
   author={Inaguma, Hirofumi and Kawahara, Tatsuya},
@@ -128,8 +135,8 @@ const SAMPLE=`@article{inaguma2023alignment,
   booktitle={International Conference on Learning Representations},
   year={2018}
 }`;
-try{const s=JSON.parse(localStorage.getItem('refshort')||'null');if(s){$('in').value=s.t;$('style').value=s.st;$('two').checked=s.two;$('tw').value=s.tw}else $('in').value=SAMPLE}catch(e){$('in').value=SAMPLE}
-['in','style','two','tw'].forEach(id=>$(id).addEventListener('input',run));
+try{const s=JSON.parse(localStorage.getItem('refshort2')||'null');if(s){$('in').value=s.t;$('style').value=s.st;$('two').checked=s.two;$('tw').value=s.tw}else $('in').value=SAMPLE}catch(e){$('in').value=SAMPLE}
+['in','style','two','tw','vm'].forEach(id=>$(id).addEventListener('input',run));
 $('sample').onclick=()=>{$('in').value=SAMPLE;run()};
 $('clear').onclick=()=>{$('in').value='';run();$('in').focus()};
 const cp=async txt=>{try{await navigator.clipboard.writeText(txt);$('msg').textContent='已复制'}catch(e){$('msg').textContent='复制失败，请手动选中右侧文本'}setTimeout(()=>$('msg').textContent='',2000)};
